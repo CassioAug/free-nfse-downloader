@@ -88,5 +88,18 @@ class TestDownloadHelpers(unittest.TestCase):
         )
 
 
+
+class TestListarPems(unittest.TestCase):
+    def test_ordem_alfabetica_e_filtra_extensao(self):
+        """Lista apenas .pem, em ordem estável (case-insensitive)."""
+        import tempfile
+        from download_nfse import listar_pems
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for nome in ["zeta.pem", "Alfa.PEM", "beta.pem", "leia-me.txt", "chave.pfx"]:
+                open(os.path.join(tmp, nome), "w").close()
+            self.assertEqual(listar_pems(tmp), ["Alfa.PEM", "beta.pem", "zeta.pem"])
+
+
 if __name__ == "__main__":
     unittest.main()

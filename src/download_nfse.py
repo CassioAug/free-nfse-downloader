@@ -454,6 +454,18 @@ def extract_cnpj_from_pem(pem_path):
 
 
 
+def listar_pems(pem_dir):
+    """Lista os arquivos .pem de uma pasta em ordem estável (alfabética).
+
+    Usada tanto pela CLI quanto pela GUI, para que o número escolhido em uma
+    corresponda sempre ao mesmo arquivo na outra.
+    """
+    return sorted(
+        (f for f in os.listdir(pem_dir) if f.lower().endswith('.pem')),
+        key=str.lower,
+    )
+
+
 def main():
     if "-h" in sys.argv or "--help" in sys.argv:
         print("Uso: python3 download_nfse.py [--ignorar-cache] [--formato-nome {padrao,chave}]")
@@ -526,7 +538,7 @@ def main():
         if not os.path.isdir(pem_dir):
             os.makedirs(pem_dir, exist_ok=True)
 
-        arquivos = [f for f in os.listdir(pem_dir) if f.lower().endswith('.pem')]
+        arquivos = listar_pems(pem_dir)
         if not arquivos:
             print(f"Erro: Nenhum .pem em '{pem_dir}'.")
             return 1

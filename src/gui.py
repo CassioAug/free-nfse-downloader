@@ -710,8 +710,12 @@ class App(_AppBase):
         self.lbl_cert = ctk.CTkLabel(frame, text="Certificado PEM:")
         self.lbl_cert.grid(row=3, column=0, padx=10, pady=4, sticky="w")
 
-        self.cert_entry = ctk.CTkEntry(frame, placeholder_text="Será buscado em ./certificados")
+        # Lista de certificados .pem encontrados em ./certificados (com o CNPJ de cada um)
+        self.cert_options = []
+        self.cert_files = []
+        self.cert_entry = ctk.CTkComboBox(frame, values=[""], state="readonly")
         self.cert_entry.grid(row=3, column=1, padx=10, pady=4, sticky="ew")
+        self.refresh_cert_list()
 
         # A3 Index
         self.lbl_a3_index = ctk.CTkLabel(frame, text="Índice do Token A3:")
@@ -806,6 +810,37 @@ class App(_AppBase):
 
         self.update_download_ui()
 
+    def refresh_cert_list(self):
+        """Preenche o seletor com os .pem de ./certificados, mostrando o CNPJ de cada um."""
+        cert_dir = os.path.join(BASE_DIR, "certificados")
+        previous = None
+        if getattr(self, "cert_files", None):
+            previous = self.cert_files[self.get_selected_cert_index() - 1]
+        labels = []
+        try:
+            import download_nfse
+            files = download_nfse.listar_pems(cert_dir) if os.path.isdir(cert_dir) else []
+            for i, name in enumerate(files, 1):
+                try:
+                    cnpj = download_nfse.extract_cnpj_from_pem(os.path.join(cert_dir, name))
+                except Exception:
+                    cnpj = None
+                labels.append(f"{i} - {name}" + (f"  (CNPJ {cnpj})" if cnpj else ""))
+        except Exception:
+            files = []
+        self.cert_files = files
+        self.cert_options = labels
+        self.cert_entry.configure(values=labels or [""])
+        pos = files.index(previous) if previous in files else 0
+        self.cert_entry.set(labels[pos] if labels else "")
+
+    def get_selected_cert_index(self):
+        """Retorna o número (base 1) do certificado selecionado no seletor."""
+        selected = self.cert_entry.get()
+        if selected in self.cert_options:
+            return self.cert_options.index(selected) + 1
+        return 1
+
     def update_download_ui(self):
         if self.cert_type_var.get() == "1":
             self.lbl_cert_desc.configure(text="Autenticação mTLS direta e rápida via certificados .pem salvos na pasta certificados/.")
@@ -837,32 +872,14 @@ class App(_AppBase):
         inputs.append(cert_type)
 
         if cert_type == "1": # PEM
-            cert_name = self.cert_entry.get().strip()
-            # If user specified something, we might need to select it, but download_nfse lists files in ./certificados
-            # If there's multiple, it asks for index.
-            cert_dir = os.path.join(BASE_DIR, "certificados")
-            if os.path.exists(cert_dir):
-                files = [f for f in os.listdir(cert_dir) if f.endswith(".pem")]
-                if len(files) > 1:
-                    pem_name = self.cert_entry.get().strip()
-                    if not pem_name:
-                        inputs.append("1")
-                    elif pem_name.isdigit():
-                        inputs.append(pem_name)
-                    else:
-                        try:
-                            idx = files.index(pem_name) + 1
-                            inputs.append(str(idx))
-                        except ValueError:
-                            inputs.append("1")
-                elif len(files) == 1:
-                    pass
-                else:
-                    messagebox.showerror("Erro", "Nenhum arquivo .pem encontrado em ./certificados")
-                    return
-            else:
-                messagebox.showerror("Erro", "Pasta ./certificados não encontrada")
+            self.refresh_cert_list()
+            if not self.cert_files:
+                messagebox.showerror("Erro", "Nenhum arquivo .pem encontrado em ./certificados")
                 return
+            # Com mais de um .pem, o download_nfse.py pergunta qual usar (ordem alfabética,
+            # a mesma exibida no seletor). Com apenas um, não há pergunta.
+            if len(self.cert_files) > 1:
+                inputs.append(str(self.get_selected_cert_index()))
         else: # A3
             needs_a3_index = True
             try:
